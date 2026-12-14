@@ -12,6 +12,7 @@ DB_GIORNATE = "436625121aa18136a401def575387bc0"
 DB_ROUTINE = "429625121aa181848030ce1779c036b3"
 PAGINA_GRAFICI = "436625121aa181339fffd3d1c8534c2c"  # "Grafici allenamento", accanto al Diario
 
+AGGIORNATI = "Aggiornati il"
 ICONE = {"Petto": "🟦", "Schiena": "🟩", "Gambe": "🟧", "Spalle": "🟪", "Altro": "⬜"}
 
 
@@ -93,15 +94,14 @@ class Notion:
                   files={"file": (percorso.name, percorso.read_bytes(), "image/png")})
         return f["id"]
 
-    def pubblica(self, pagina, immagini, consigli):
-        """Rifà richiamo e immagini della pagina dei grafici. Quello che scrivi tu lì resta."""
+    def pubblica(self, pagina, immagini):
+        """Rifà data e immagini della pagina dei grafici. Quello che scrivi tu lì resta."""
         caricate = [self._carica(p) for p in immagini]  # se fallisce, restano i vecchi
         adesso = datetime.now(ZoneInfo("Europe/Rome")).strftime("%d/%m/%Y %H:%M")
-        figli = [{"type": "callout", "callout": {
-            "rich_text": _txt("\n".join([f"Aggiornati il {adesso}", *consigli])),
-            "icon": {"type": "emoji", "emoji": "💡"}, "color": "green_background"}}]
+        figli = [{"type": "paragraph", "paragraph": {"rich_text": _txt(f"{AGGIORNATI} {adesso}"), "color": "gray"}}]
         figli += [{"type": "image", "image": {"type": "file_upload", "file_upload": {"id": i}}} for i in caricate]
-        vecchi = [b["id"] for b in self._figli(pagina) if b["type"] in ("callout", "image")]
+        vecchi = [b["id"] for b in self._figli(pagina) if b["type"] in ("callout", "image")
+                  or _plain((b.get("paragraph") or {}).get("rich_text")).startswith(AGGIORNATI)]
         self._req("PATCH", f"/blocks/{pagina}/children", json={"children": figli})
         for id_ in vecchi:
             self._req("DELETE", f"/blocks/{id_}")

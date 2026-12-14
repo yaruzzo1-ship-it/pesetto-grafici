@@ -85,28 +85,3 @@ def ultime_date(storia_):
     for (giornata, _), sedute in storia_.items():
         out[giornata] = max(max(sedute), out.get(giornata, date.min))
     return out
-
-
-def consigli(storia_, piano):
-    """Tutte le serie al massimo dell'intervallo: più difficile. Due sedute senza superare la terz'ultima: fermo."""
-    out = []
-    attivi = {}
-    for r in piano:
-        if r["tipo"] == "Esercizio" and r.get("attivo", True):
-            # lo stesso esercizio due volte nella giornata: le serie si sommano
-            gia = attivi.setdefault((r["giornata"], r["nome"]), {**r, "serie": 0})
-            gia["serie"] += r["serie"]
-    for chiave, r in attivi.items():
-        sedute = storia_.get(chiave)
-        if not sedute:
-            continue
-        ordinate = [sedute[d] for d in sorted(sedute)]
-        pesato = misura(sedute)[1]
-        volume = [sum((kg if pesato else 1) * rip for kg, rip, _ in s) for s in ordinate]
-        doppio = sum(n == r["nome"] for _, n in attivi) > 1
-        nome = f"{r['nome']} ({r['giornata'].split(' · ')[-1].lower()})" if doppio else r["nome"]
-        if r["max"] and sum(rip >= r["max"] for _, rip, _ in ordinate[-1]) >= r["serie"]:
-            out.append(f"{nome}: rendi più difficile")
-        elif len(volume) >= 3 and max(volume[-2:]) <= volume[-3]:
-            out.append(f"{nome}: fermo")
-    return out

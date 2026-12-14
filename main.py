@@ -1,10 +1,10 @@
-"""Ogni mattina: giornate, «Ultima volta», grafici e consigli a partire dal Diario."""
+"""Ogni mattina: giornate, «Ultima volta», grafici a partire dal Diario."""
 import os
 import tempfile
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from dati import consigli, date_per_luogo, giorni, storia, ultime_date
+from dati import date_per_luogo, giorni, storia, ultime_date
 from disegni import disegna
 from notion import DB_DIARIO, PAGINA_GRAFICI, Notion
 
@@ -24,7 +24,7 @@ def main():
     notion.ultima_volta(ultime_date(fatto), oggi)
     with tempfile.TemporaryDirectory() as cartella:
         immagini = disegna(fatto, piano, date_per_luogo(diario), cartella)
-        notion.pubblica(PAGINA_GRAFICI, immagini, consigli(fatto, piano))
+        notion.pubblica(PAGINA_GRAFICI, immagini)
     print(f"Fatto: {len(diario)} righe lette, {len(immagini)} grafici.")  # nei log nessun dato
 
 

@@ -2,7 +2,7 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
-from dati import consigli, date_per_luogo, giorni, media_errore, misura, storia, ultime_date
+from dati import date_per_luogo, giorni, media_errore, misura, storia, ultime_date
 from disegni import disegna
 
 D = date(2026, 12, 10)
@@ -75,20 +75,6 @@ def esercizio(nome, serie=2, massimo=10, giornata="A · Spinta", attivo=True):
             "muscolo": "Petto"}
 
 
-def test_consigli():
-    righe = [riga(serie=(10, 10))]
-    righe += [riga("Curl", data=d, serie=(8, 8), kg=10) for d in ("2026-11-20", "2026-11-27", "2026-12-04")]
-    righe += [riga("Croci", data=d, serie=(n, n), kg=10) for d, n in
-              (("2026-11-20", 6), ("2026-11-27", 7), ("2026-12-04", 8))]
-    piano = [esercizio("Panca piana"), esercizio("Curl"), esercizio("Croci"), esercizio("Mai fatto")]
-    assert consigli(storia(righe), piano) == ["Panca piana: rendi più difficile", "Curl: fermo"]
-
-
-def test_consigli_solo_attivi_e_serie_tutte_fatte():
-    righe = [riga(serie=(10,)), riga("Curl", serie=(10, 10))]
-    assert consigli(storia(righe), [esercizio("Panca piana"), esercizio("Curl", attivo=False)]) == []
-
-
 def test_file():
     righe = [riga(), riga("Stacco rumeno", "B · Gambe quad", "2026-12-08"),
              riga("Chest press", "Palestra · Spinta", "2026-12-05")]
@@ -107,12 +93,6 @@ def test_panoramica_dopo_otto_sedute_e_diario_vuoto():
         file = disegna(storia(righe), [esercizio("Panca piana")], date_per_luogo(righe), Path(cartella))
         assert file[0].name == "01_panoramica_casa.png"
         assert disegna({}, [], date_per_luogo([]), Path(cartella)) == []
-
-
-def test_consigli_stesso_esercizio_due_volte_nella_giornata():
-    piano = [esercizio("Curl", serie=2), esercizio("Curl", serie=1)]
-    assert consigli(storia([riga("Curl", serie=(10, 10))]), piano) == []
-    assert consigli(storia([riga("Curl", serie=(10, 10, 10))]), piano) == ["Curl: rendi più difficile"]
 
 
 # Gira anche senza pytest.

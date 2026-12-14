@@ -47,26 +47,28 @@ def notion(finto):
     return Notion("t", sessione=finto, passo=0)
 
 
-def blocco(id_, tipo):
-    return {"id": id_, "type": tipo, tipo: {}}
+def blocco(id_, tipo, testo=""):
+    return {"id": id_, "type": tipo, tipo: {"rich_text": [{"plain_text": testo}]}}
 
 
 def pubblica(finto):
     with tempfile.TemporaryDirectory() as cartella:
         png = Path(cartella) / "02_costanza.png"
         png.write_bytes(b"x")
-        notion(finto).pubblica("pagina", [png], ["Curl: fermo"])
+        notion(finto).pubblica("pagina", [png])
 
 
 def test_grafici_nuovi_poi_via_i_vecchi_e_i_tuoi_appunti_restano():
-    f = Finto([blocco("vecchio-richiamo", "callout"), blocco("appunto", "paragraph"), blocco("vecchia", "image")])
+    f = Finto([blocco("vecchio-richiamo", "callout"), blocco("appunto", "paragraph", "miei appunti"),
+               blocco("vecchia-data", "paragraph", "Aggiornati il 13/12/2026 06:15"), blocco("vecchia", "image")])
     pubblica(f)
     (metodo, percorso, corpo), *tolti = f.scritture
     assert (metodo, percorso) == ("PATCH", "/blocks/pagina/children")
-    assert [b["type"] for b in corpo["children"]] == ["callout", "image"]
-    testo = corpo["children"][0]["callout"]["rich_text"][0]["text"]["content"]
-    assert testo.startswith("Aggiornati il ") and testo.endswith("Curl: fermo")
-    assert [(m, p) for m, p, _ in tolti] == [("DELETE", "/blocks/vecchio-richiamo"), ("DELETE", "/blocks/vecchia")]
+    assert [b["type"] for b in corpo["children"]] == ["paragraph", "image"]  # solo la data, niente consigli
+    testo = corpo["children"][0]["paragraph"]["rich_text"][0]["text"]["content"]
+    assert testo.startswith("Aggiornati il ") and len(testo) == len("Aggiornati il 14/12/2026 06:15")
+    assert [(m, p) for m, p, _ in tolti] == [("DELETE", "/blocks/vecchio-richiamo"), ("DELETE", "/blocks/vecchia-data"),
+                                             ("DELETE", "/blocks/vecchia")]
 
 
 def test_se_il_caricamento_fallisce_i_vecchi_restano():
