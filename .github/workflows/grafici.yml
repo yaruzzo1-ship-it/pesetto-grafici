@@ -1,0 +1,30 @@
+name: Grafici
+
+on:
+  schedule:
+    - cron: "15 5 * * *"    # 06:15 d'inverno, 07:15 d'estate (GitHub può ritardare)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grafici
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      # niente upload-artifact: i grafici contengono dati personali
+      - name: Aggiorna Notion
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+        run: python main.py
