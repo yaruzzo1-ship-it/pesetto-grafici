@@ -98,7 +98,8 @@ class Notion:
         """Rifà data e immagini della pagina dei grafici. Quello che scrivi tu lì resta."""
         caricate = [self._carica(p) for p in immagini]  # se fallisce, restano i vecchi
         adesso = datetime.now(ZoneInfo("Europe/Rome")).strftime("%d/%m/%Y %H:%M")
-        figli = [{"type": "paragraph", "paragraph": {"rich_text": _txt(f"{AGGIORNATI} {adesso}"), "color": "gray"}}]
+        figli = [{"type": "callout", "callout": {"rich_text": _txt(f"{AGGIORNATI} {adesso}"),
+                                                 "icon": {"type": "emoji", "emoji": "🗓️"}, "color": "blue_background"}}]
         figli += [{"type": "image", "image": {"type": "file_upload", "file_upload": {"id": i}}} for i in caricate]
         vecchi = [b["id"] for b in self._figli(pagina) if b["type"] in ("callout", "image")
                   or _plain((b.get("paragraph") or {}).get("rich_text")).startswith(AGGIORNATI)]

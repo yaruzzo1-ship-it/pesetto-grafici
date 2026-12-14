@@ -64,8 +64,10 @@ def test_grafici_nuovi_poi_via_i_vecchi_e_i_tuoi_appunti_restano():
     pubblica(f)
     (metodo, percorso, corpo), *tolti = f.scritture
     assert (metodo, percorso) == ("PATCH", "/blocks/pagina/children")
-    assert [b["type"] for b in corpo["children"]] == ["paragraph", "image"]  # solo la data, niente consigli
-    testo = corpo["children"][0]["paragraph"]["rich_text"][0]["text"]["content"]
+    assert [b["type"] for b in corpo["children"]] == ["callout", "image"]
+    riquadro = corpo["children"][0]["callout"]
+    assert riquadro["color"] == "blue_background"
+    testo = riquadro["rich_text"][0]["text"]["content"]  # solo la data, niente consigli
     assert testo.startswith("Aggiornati il ") and len(testo) == len("Aggiornati il 14/12/2026 06:15")
     assert [(m, p) for m, p, _ in tolti] == [("DELETE", "/blocks/vecchio-richiamo"), ("DELETE", "/blocks/vecchia-data"),
                                              ("DELETE", "/blocks/vecchia")]
