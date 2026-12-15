@@ -2,7 +2,11 @@ name: Grafici
 
 on:
   schedule:
-    - cron: "15 5 * * *"    # 06:15 d'inverno, 07:15 d'estate (GitHub può ritardare)
+    # GitHub spesso ritarda o salta i run programmati: tre tentativi al giorno.
+    # Il lavoro e' ripetibile (ricrea la pagina dei grafici), quindi i run in piu' non fanno danni.
+    - cron: "15 5 * * *"    # 06:15 d'inverno, 07:15 d'estate
+    - cron: "49 8 * * *"    # 09:49 d'inverno, 10:49 d'estate (riserva)
+    - cron: "27 11 * * *"   # 12:27 d'inverno, 13:27 d'estate (riserva)
   workflow_dispatch:
 
 permissions:
