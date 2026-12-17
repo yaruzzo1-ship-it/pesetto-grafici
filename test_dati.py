@@ -95,6 +95,38 @@ def test_panoramica_dopo_otto_sedute_e_diario_vuoto():
         assert disegna({}, [], date_per_luogo([]), Path(cartella)) == []
 
 
+# --- il giochino ------------------------------------------------------------
+import json  # noqa: E402
+
+from dati import GRUPPI, gioco, livello  # noqa: E402
+
+
+def test_livello_radice_quadrata_con_passo_10():
+    assert livello(0) == {"livello": 0, "progresso": 0.0, "xp": 0, "xp_prossimo": 10, "mancano": 10}
+    assert livello(40)["livello"] == 2 and livello(40)["mancano"] == 50
+    assert livello(65)["progresso"] == 0.5
+    assert livello(39.9)["livello"] == 1
+
+
+def test_gioco_massimale_migliore_per_gruppo_corpo_libero_in_ripetizioni():
+    s = storia([riga(serie=(15,), kg=30), riga(giornata="Palestra · Spinta", serie=(15, 4), kg=60),
+                riga(nome="Trazioni", serie=(6, 9), kg=None), riga(nome="Curl", serie=(10,), kg=50),
+                riga(nome="Mistero", serie=(10,), kg=100)])
+    g = gioco(s, {"Panca piana": "Petto", "Trazioni": "Schiena", "Curl": "Bicipiti"}, "2026-12-17")
+    assert g["gruppi"]["Petto"] == {"livello": 3, "progresso": 0.0, "xp": 90, "xp_prossimo": 160, "mancano": 70}
+    assert g["gruppi"]["Schiena"]["xp"] == 9  # corpo libero: la serie migliore, 9 ripetizioni
+    assert g["gruppi"]["Gambe"]["livello"] == 0 and list(g["gruppi"]) == GRUPPI
+    # totale 99 XP con soglia 40·n²: livello 1, mancano 61 al 2
+    assert (g["livello"], g["xp"], g["xp_prossimo"], g["mancano"]) == (1, 99, 160, 61)
+    assert g["titolo"] == "Principiante" and g["aggiornato"] == "2026-12-17"
+    json.dumps(g)  # va su Notion così com'è
+
+
+def test_gioco_senza_storia_tutto_a_zero():
+    g = gioco({}, {}, "2026-12-17")
+    assert g["livello"] == 0 and all(x["xp"] == 0 for x in g["gruppi"].values())
+
+
 # Gira anche senza pytest.
 if __name__ == "__main__":
     for nome, f in list(globals().items()):

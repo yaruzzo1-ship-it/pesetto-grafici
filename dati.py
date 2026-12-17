@@ -1,7 +1,14 @@
 """Calcoli sulle righe del Diario, senza Notion e senza disegni."""
+import math
 from datetime import date
 
 GRUPPI = ["Petto", "Schiena", "Gambe", "Spalle"]  # braccia, addome e cardio soli valgono "Altro"
+
+# Il giochino: per arrivare al livello n servono XP_LIVELLO × n² XP (1 XP = 1 kg di massimale stimato).
+# Con 10, un gruppo di 5 esercizi tra 40 e 100 kg sta tra il livello 4 e il 7. Il livello totale somma i 4 gruppi,
+# quindi la sua soglia è 4 volte tanto: chi ha i gruppi tutti a 6 ha livello totale 6.
+XP_LIVELLO = 10
+TITOLI = [(0, "Principiante"), (3, "Allievo"), (6, "Atleta"), (9, "Veterano"), (12, "Campione"), (15, "Leggenda")]
 
 
 def _righe(diario):
@@ -85,3 +92,31 @@ def ultime_date(storia_):
     for (giornata, _), sedute in storia_.items():
         out[giornata] = max(max(sedute), out.get(giornata, date.min))
     return out
+
+
+def livello(xp, passo=XP_LIVELLO):
+    """Livello n = floor(√(xp/passo)): {livello, progresso verso il prossimo (0-1), xp, xp_prossimo, mancano}."""
+    n = int(math.sqrt(max(xp, 0) / passo))
+    soglia = passo * (n + 1) ** 2
+    return {"livello": n, "progresso": round((xp - passo * n * n) / (soglia - passo * n * n), 4),
+            "xp": math.floor(xp), "xp_prossimo": soglia, "mancano": soglia - math.floor(xp)}
+
+
+def gioco(storia_, muscoli, aggiornato):
+    """Livello per gruppo muscolare: XP = somma dei massimali stimati migliori di sempre dei suoi esercizi.
+    A corpo libero la serie migliore conta come tanti kg quante le ripetizioni: poco, ma qualcosa."""
+    migliore = {}
+    for (_, nome), sedute in storia_.items():
+        punti, pesato = misura(sedute)
+        if pesato:
+            valore = max((v for _, v in punti), default=0)
+        else:
+            valore = max(rip for serie in sedute.values() for _, rip, _ in serie)
+        migliore[nome] = max(valore, migliore.get(nome, 0))  # stesso esercizio in più giornate: vale il migliore
+    xp = {g: 0.0 for g in GRUPPI}
+    for nome, valore in migliore.items():
+        if muscoli.get(nome) in xp:
+            xp[muscoli[nome]] += valore
+    totale = livello(sum(xp.values()), XP_LIVELLO * len(GRUPPI))
+    return {**totale, "titolo": [t for n, t in TITOLI if totale["livello"] >= n][-1],
+            "gruppi": {g: livello(v) for g, v in xp.items()}, "aggiornato": aggiornato}

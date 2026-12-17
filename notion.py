@@ -1,4 +1,5 @@
 """Lettura e scrittura su Notion, come in soldi: 429, ritmo, «prima il nuovo, poi via il vecchio»."""
+import json
 import time
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -94,14 +95,21 @@ class Notion:
                   files={"file": (percorso.name, percorso.read_bytes(), "image/png")})
         return f["id"]
 
-    def pubblica(self, pagina, immagini):
-        """Rifà data e immagini della pagina dei grafici. Quello che scrivi tu lì resta."""
+    def pubblica(self, pagina, immagini, gioco=None):
+        """Rifà data, immagini e livello (blocco JSON letto dall'app) della pagina dei grafici. Quello che scrivi tu lì resta."""
         caricate = [self._carica(p) for p in immagini]  # se fallisce, restano i vecchi
         adesso = datetime.now(ZoneInfo("Europe/Rome")).strftime("%d/%m/%Y %H:%M")
-        figli = [{"type": "callout", "callout": {"rich_text": _txt(f"{AGGIORNATI} {adesso}"),
+        testo = f"{AGGIORNATI} {adesso}"
+        if gioco:
+            gruppi = " · ".join(f"{g} {x['livello']}" for g, x in gioco["gruppi"].items())
+            testo = f"Livello {gioco['livello']}, {gioco['xp']} XP · {gruppi}. {testo}"
+        figli = [{"type": "callout", "callout": {"rich_text": _txt(testo),
                                                  "icon": {"type": "emoji", "emoji": "🗓️"}, "color": "blue_background"}}]
         figli += [{"type": "image", "image": {"type": "file_upload", "file_upload": {"id": i}}} for i in caricate]
-        vecchi = [b["id"] for b in self._figli(pagina) if b["type"] in ("callout", "image")
+        if gioco:
+            figli.append({"type": "code", "code": {"language": "json",
+                                                   "rich_text": _txt(json.dumps(gioco, ensure_ascii=False))}})
+        vecchi = [b["id"] for b in self._figli(pagina) if b["type"] in ("callout", "image", "code")
                   or _plain((b.get("paragraph") or {}).get("rich_text")).startswith(AGGIORNATI)]
         self._req("PATCH", f"/blocks/{pagina}/children", json={"children": figli})
         for id_ in vecchi:

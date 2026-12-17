@@ -150,6 +150,23 @@ def test_piano():
                                   "serie": 3, "max": 12, "attivo": True}]
 
 
+def test_livello_nel_richiamo_e_json_in_un_blocco_codice_che_si_rifa():
+    gioco = {"livello": 7, "xp": 1240, "titolo": "Atleta", "gruppi": {"Petto": {"livello": 6}, "Schiena": {"livello": 8},
+                                                                     "Gambe": {"livello": 5}, "Spalle": {"livello": 7}}}
+    f = Finto([blocco("vecchio-json", "code", "{}"), blocco("appunto", "paragraph", "miei appunti")])
+    with tempfile.TemporaryDirectory() as cartella:
+        png = Path(cartella) / "02_costanza.png"
+        png.write_bytes(b"x")
+        notion(f).pubblica("pagina", [png], gioco)
+    (_, _, corpo), *tolti = f.scritture
+    assert [b["type"] for b in corpo["children"]] == ["callout", "image", "code"]
+    testo = corpo["children"][0]["callout"]["rich_text"][0]["text"]["content"]
+    assert testo.startswith("Livello 7, 1240 XP · Petto 6 · Schiena 8 · Gambe 5 · Spalle 7. Aggiornati il ")
+    codice = corpo["children"][2]["code"]
+    assert codice["language"] == "json" and json.loads(codice["rich_text"][0]["text"]["content"]) == gioco
+    assert [(m, p) for m, p, _ in tolti] == [("DELETE", "/blocks/vecchio-json")]
+
+
 # Gira anche senza pytest.
 if __name__ == "__main__":
     for nome, f in list(globals().items()):
