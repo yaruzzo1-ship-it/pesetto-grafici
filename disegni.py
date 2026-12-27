@@ -1,6 +1,7 @@
 """I grafici in PNG. Giornate ed esercizi vengono dal piano e dal Diario: nessun elenco fisso."""
 from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import matplotlib
 
@@ -10,6 +11,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Patch  # noqa: E402
 from matplotlib.ticker import MaxNLocator  # noqa: E402
 
+import anfora  # noqa: E402
 from dati import luogo, media_errore, misura  # noqa: E402
 
 BG, TEXT, MUTED, GRID, AXIS = "#191919", "#efefef", "#9c9c9c", "#2b2b2b", "#3a3a3a"
@@ -23,36 +25,42 @@ COLORI = {"A · Spinta": "#e5484d", "B · Gambe quad": "#e76624", "C · Tirata":
           "Palestra · Tirata": "#d9a520"}
 # shortcut: la costanza mostra l'ultimo anno, oltre le etichette si toccano. Se serve di più, raggruppare per mese.
 SETTIMANE = 53
+# I due vestiti dello stesso grafico: `scala` ingrandisce le scritte, `titolo` è il carattere del titolo.
+ORIGINALE = SimpleNamespace(tema=False, rc={}, scala=1, titolo={"fontweight": "bold"}, bg=BG, testo=TEXT, tenue=MUTED, griglia=GRID,
+                            asse=AXIS, palestra=BLUE, casa=ORANGE, su=VERDE, giu=ROSSO, fascia="#222222")
+ANFORA = SimpleNamespace(tema=True, rc=anfora.RC, scala=1.3, titolo=anfora.TITOLO, bg=anfora.NERO, testo=anfora.BIANCO,
+                         tenue=anfora.TENUE, griglia=anfora.RIGA, asse=anfora.ASSE, palestra=anfora.ARGILLA, casa=anfora.BIANCO,
+                         su=anfora.ARGILLA, giu=anfora.NERO, fascia="#281c16")
 
 
 def breve(giornata):
     return giornata.split(" · ")[-1]
 
 
-def asse(ax, griglia="y"):
-    ax.set_facecolor(BG)
+def asse(ax, s, griglia="y"):
+    ax.set_facecolor(s.bg)
     for lato in ("top", "right", "left"):
         ax.spines[lato].set_visible(False)
-    ax.tick_params(labelsize=10, length=0, pad=6)
-    ax.grid(axis=griglia, color=GRID, lw=0.8)
+    ax.tick_params(labelsize=10 * s.scala, length=0, pad=6)
+    ax.grid(axis=griglia, color=s.griglia, lw=0.8)
     ax.set_axisbelow(True)
     return ax
 
 
-def figura(altezza, testo, sotto):
-    fig = plt.figure(figsize=(12, altezza), dpi=200, facecolor=BG)
-    fig.text(0.04, 1 - 0.40 / altezza, testo, fontsize=19, fontweight="bold", va="bottom")
-    fig.text(0.04, 1 - 0.68 / altezza, sotto, fontsize=10.5, color=MUTED, va="bottom")
+def figura(altezza, testo, sotto, s):
+    fig = plt.figure(figsize=(12, altezza), dpi=200, facecolor=s.bg)
+    fig.text(0.04, 1 - 0.40 / altezza, testo, fontsize=19 * s.scala, va="bottom", **s.titolo)
+    fig.text(0.04, 1 - 0.68 / altezza, sotto, fontsize=10.5 * s.scala, color=s.tenue, va="bottom")
     return fig
 
 
-def salva(fig, percorso):
-    fig.savefig(percorso, dpi=200, facecolor=BG)
+def salva(fig, percorso, s):
+    fig.savefig(percorso, dpi=200, facecolor=s.bg)
     plt.close(fig)
-    return percorso
+    return anfora.incornicia(percorso) if s.tema else percorso
 
 
-def panoramica(storia, dove, percorso):
+def panoramica(storia, dove, percorso, s=ORIGINALE):
     voci = {}
     for (giornata, nome), sedute in storia.items():
         if luogo(giornata) != dove:
@@ -71,26 +79,29 @@ def panoramica(storia, dove, percorso):
     voci = sorted(voci.items(), key=lambda v: -v[1][0])
     h = 1.7 + 0.42 * len(voci)
     fig = figura(h, f"Variazione del massimale stimato {'in palestra' if dove == 'palestra' else 'a casa'}",
-                 "Media delle ultime 4 sedute rispetto alle prime 4. Barre di errore: errore sulla media, propagato.")
-    ax = asse(fig.add_axes([0.27, 0.45 / h, 0.53, 1 - 1.45 / h]), "x")
-    ax.barh(range(len(voci)), [v[0] for _, v in voci], color=[VERDE if v[0] >= 0 else ROSSO for _, v in voci],
-            height=0.62, xerr=[v[1] for _, v in voci],
-            error_kw={"ecolor": TEXT, "elinewidth": 1.3, "capsize": 3, "capthick": 1.3})
+                 "Media delle ultime 4 sedute rispetto alle prime 4. Barre di errore: errore sulla media, propagato.", s)
+    ax = asse(fig.add_axes([0.27, 0.45 / h, 0.53, 1 - 1.45 / h]), s, "x")
+    barre = ax.barh(range(len(voci)), [v[0] for _, v in voci], color=[s.su if v[0] >= 0 else s.giu for _, v in voci],
+                    height=0.62, xerr=[v[1] for _, v in voci],
+                    error_kw={"ecolor": s.testo, "elinewidth": 1.3, "capsize": 3, "capthick": 1.3})
+    for barra, (_, v) in zip(barre, voci):
+        if s.tema and v[0] < 0:  # chi scende: barra vuota a righe, non un altro colore
+            barra.set(hatch="///", edgecolor=s.su, linewidth=1.5)
     ax.set_yticks(range(len(voci)), [n for n, _ in voci])
     ax.invert_yaxis()
-    ax.axvline(0, color=AXIS, lw=1)
+    ax.axvline(0, color=s.asse, lw=1)
     basso = min(0, min(v[0] - v[1] for _, v in voci) * 1.3)
     alto = max(v[0] + v[1] for _, v in voci) * 1.35
     ax.set_xlim(basso, max(alto, 5))
     ax.xaxis.set_major_formatter(lambda v, _: f"{v:.0f} %")
     for i, (_, (p, errore, prima, ora, unita)) in enumerate(voci):
         ax.annotate(f"{p:+.0f} ± {errore:.0f} %  (da {prima:.0f} a {ora:.0f} {unita})".replace("-", "−"),
-                    (max(p + errore, 0), i), xytext=(7, 0), textcoords="offset points", va="center", fontsize=9.5,
+                    (max(p + errore, 0), i), xytext=(7, 0), textcoords="offset points", va="center", fontsize=9.5 * s.scala,
                     fontweight="bold")
-    return salva(fig, percorso)
+    return salva(fig, percorso, s)
 
 
-def costanza(date_, percorso):
+def costanza(date_, percorso, s=ORIGINALE):
     lunedi = lambda g: g - timedelta(days=g.weekday())
     tutte = date_["palestra"] | date_["casa"]
     if not tutte:
@@ -98,27 +109,40 @@ def costanza(date_, percorso):
     fine = lunedi(max(tutte))
     inizio = max(lunedi(min(tutte)), fine - timedelta(weeks=SETTIMANE - 1))
     settimane = [inizio + timedelta(weeks=i) for i in range((fine - inizio).days // 7 + 1)]
-    a = [sum(lunedi(g) == s for g in date_["palestra"]) for s in settimane]
-    b = [sum(lunedi(g) == s for g in date_["casa"]) for s in settimane]
-    fig = figura(5.0, "Costanza", "Allenamenti per settimana. Il numero sotto ogni barra è il lunedì di quella settimana.")
-    ax = asse(fig.add_axes([0.045, 0.17, 0.935, 0.6]))
+    a = [sum(lunedi(g) == w for g in date_["palestra"]) for w in settimane]
+    b = [sum(lunedi(g) == w for g in date_["casa"]) for w in settimane]
+    segno = "colonna" if s.tema else "barra"
+    fig = figura(5.0, "Costanza", ("Un'anfora per allenamento." if s.tema else "Allenamenti per settimana.")
+                 + f" Il numero sotto ogni {segno} è il lunedì di quella settimana.", s)
+    ax = asse(fig.add_axes([0.045, 0.17, 0.935, 0.6]), s)
     x = range(len(settimane))
-    ax.bar(x, a, width=0.74, color=BLUE, label="Palestra", zorder=3)
-    ax.bar(x, b, width=0.74, bottom=a, color=ORANGE, label="Casa", zorder=3)
     alto = max(i + j for i, j in zip(a, b))
-    ax.set_xticks(x, [str(s.day) for s in settimane], fontsize=8)
+    if s.tema:
+        grande = min(1050, (3 * 72 / (alto + 0.4) * 0.92) ** 2, (11.2 * 72 / max(len(settimane), 12) * 1.45) ** 2)
+        for nome, da, quanti, stile in (("Palestra", [0] * len(a), a, {"color": s.palestra}),
+                                        ("Casa", a, b, {"facecolor": s.bg, "edgecolor": s.casa, "linewidth": 1.3})):
+            punti = [(i, sotto + k + 0.5) for i, sotto, q in zip(x, da, quanti) for k in range(q)]
+            ax.scatter([p[0] for p in punti], [p[1] for p in punti], s=grande, marker=anfora.anfora(), label=nome, zorder=3, **stile)
+    else:
+        ax.bar(x, a, width=0.74, color=s.palestra, label="Palestra", zorder=3)
+        ax.bar(x, b, width=0.74, bottom=a, color=s.casa, label="Casa", zorder=3)
+    ax.set_xticks(x, [str(w.day) for w in settimane], fontsize=8 * s.scala)
     # Con poche settimane le barre restano strette invece di riempire la figura.
     ax.set_xlim(-0.6, max(len(settimane), 12) - 0.4)
     ax.set_ylim(0, alto + 0.4)
     ax.set_yticks(range(alto + 1))
-    cambi = [i for i, s in enumerate(settimane) if i == 0 or s.month != settimane[i - 1].month] + [len(settimane)]
+    cambi = [i for i, w in enumerate(settimane) if i == 0 or w.month != settimane[i - 1].month] + [len(settimane)]
     for n, (da, al) in enumerate(zip(cambi, cambi[1:])):
         if n % 2:
-            ax.axvspan(da - 0.5, al - 0.5, color="#222222", lw=0, zorder=0)
+            ax.axvspan(da - 0.5, al - 0.5, color=s.fascia, lw=0, zorder=0)
         ax.text((da + al - 1) / 2, -0.13, MESI[settimane[da].month - 1], transform=ax.get_xaxis_transform(),
-                ha="center", va="top", fontsize=11, fontweight="bold", color=TEXT)
-    ax.legend(frameon=False, labelcolor=MUTED, ncol=2, loc="lower right", bbox_to_anchor=(1, 1.02))
-    return salva(fig, percorso)
+                ha="center", va="top", fontsize=11 * s.scala, fontweight="bold", color=s.testo)
+    legenda = ax.legend(frameon=False, labelcolor=s.tenue, ncol=2, loc="lower right", bbox_to_anchor=(1, 1.02),
+                        **({"fontsize": 13} if s.tema else {}))
+    if s.tema:
+        for m in legenda.legend_handles:
+            m.set_sizes([260])
+    return salva(fig, percorso, s)
 
 
 def tinta(colore, quanto=0.11):
@@ -127,7 +151,7 @@ def tinta(colore, quanto=0.11):
     return "#" + "".join(f"{v:02x}" for v in misto)
 
 
-def pannelli(storia, piano, giornate, intestazione, linea, percorso):
+def pannelli(storia, piano, giornate, intestazione, linea, percorso, s=ORIGINALE):
     """Un riquadro per esercizio; titolo e sfondo col colore che la routine ha nel Diario."""
     voci = list(dict.fromkeys(
         (g, r["nome"]) for g in giornate for r in piano
@@ -141,15 +165,18 @@ def pannelli(storia, piano, giornate, intestazione, linea, percorso):
     cella, testata = 2.5, 0.95
     h = testata + cella * n_righe + 0.1
     fig = figura(h, intestazione, "Punti: singole sedute, massimale stimato in kg (ripetizioni a corpo libero). "
-                 "Linea: media mensile, fascia: errore sulla media (s/√n).")
+                 "Linea: media mensile, fascia: errore sulla media (s/√n).", s)
     for i, (g, nome) in enumerate(voci):
-        colore = COLORI.get(g, MUTED)
+        colore = s.testo if s.tema else COLORI.get(g, s.tenue)
         x0, y0 = 0.02 + (i % 3) * 0.322, 1 - (testata + cella * (i // 3 + 1)) / h
         fig.add_artist(FancyBboxPatch((x0 + 0.004, y0 + 0.07 / h), 0.308, (cella - 0.14) / h,
                                       boxstyle="round,pad=0,rounding_size=0.006", transform=fig.transFigure,
-                                      facecolor=tinta(colore), edgecolor="none", zorder=-1))
-        fig.text(x0 + 0.02, y0 + (cella - 0.42) / h, nome, color=colore, fontsize=12.5, fontweight="bold")
-        ax = asse(fig.add_axes([x0 + 0.05, y0 + 0.42 / h, 0.245, (cella - 1.05) / h]))
+                                      facecolor=s.fascia if s.tema else tinta(colore), edgecolor=s.asse if s.tema else "none",
+                                      zorder=-1))
+        fig.text(x0 + 0.02, y0 + (cella - 0.42) / h, nome, color=colore, fontsize=12.5 * (1.16 if s.tema else 1), fontweight="bold")
+        if s.tema and len({v[0] for v in voci}) > 1:  # la giornata è scritta, non affidata al colore
+            fig.text(x0 + 0.298, y0 + (cella - 0.42) / h, g.split(" · ")[0], color=s.palestra, fontsize=15, ha="right", **s.titolo)
+        ax = asse(fig.add_axes([x0 + 0.05, y0 + 0.42 / h, 0.245, (cella - 1.05) / h]), s)
         ax.patch.set_alpha(0)
         sedute = storia[(g, nome)]
         punti, pesato = misura(sedute)
@@ -174,28 +201,35 @@ def pannelli(storia, piano, giornate, intestazione, linea, percorso):
         ax.margins(y=0.3)
         ax.yaxis.set_major_locator(MaxNLocator(4, steps=[1, 2, 5, 10]))
         kg, rip = max((s[0], s[1]) for s in sedute[punti[-1][0]])
-        ax.annotate(f"{kg:g} kg × {rip}" if pesato else f"{punti[-1][1]} rip.", punti[-1], xytext=(0, 9),
-                    textcoords="offset points", ha="right" if len(punti) > 1 else "center", fontsize=9.5,
-                    fontweight="bold")
+        ax.annotate(f"{kg:g} kg × {rip}" if pesato else f"{punti[-1][1]} rip.", punti[-1], xytext=(0, 14 if s.tema else 9),
+                    textcoords="offset points", ha="right" if len(punti) > 1 else "center", fontsize=9.5 * s.scala,
+                    fontweight="bold", **({"zorder": 6, "bbox": {"facecolor": s.fascia, "edgecolor": "none", "pad": 2}} if s.tema else {}))
     presenti = list(dict.fromkeys(g for g, _ in voci))
-    if len(presenti) > 1:
-        fig.legend(handles=[Patch(color=COLORI.get(g, MUTED), label=breve(g)) for g in presenti], frameon=False,
-                   ncol=len(presenti), labelcolor=MUTED, loc="upper right", bbox_to_anchor=(0.98, 1 - 0.1 / h))
-    return salva(fig, percorso)
+    if len(presenti) > 1 and s.tema:
+        fig.text(0.98, 1 - 0.40 / h, "  ".join(presenti), color=s.palestra, fontsize=15, ha="right", va="bottom", **s.titolo)
+    elif len(presenti) > 1:
+        fig.legend(handles=[Patch(color=COLORI.get(g, s.tenue), label=breve(g)) for g in presenti], frameon=False,
+                   ncol=len(presenti), labelcolor=s.tenue, loc="upper right", bbox_to_anchor=(0.98, 1 - 0.1 / h))
+    return salva(fig, percorso, s)
 
 
 def disegna(storia, piano, date_, cartella):
-    cartella = Path(cartella)
+    """[(percorso, didascalia)]: ogni grafico a tema e poi il suo originale, con la stessa didascalia più « · Chiaro»."""
     giornate = list(dict.fromkeys(r["giornata"] for r in piano if r["giornata"]))
     casa = [g for g in giornate if luogo(g) == "casa"]
-    fatti = [panoramica(storia, dove, cartella / f"01_panoramica_{dove}.png") for dove in ("palestra", "casa")]
-    fatti.append(costanza(date_, cartella / "02_costanza.png"))
-    fatti.append(pannelli(storia, piano, [g for g in casa if "Gambe" not in g], "Upper a casa", ORANGE,
-                          cartella / "03_casa_upper.png"))
-    fatti.append(pannelli(storia, piano, [g for g in casa if "Gambe" in g], "Gambe a casa", ORANGE,
-                          cartella / "04_casa_gambe.png"))
-    for n, g in enumerate(g for g in giornate if luogo(g) == "palestra"):
-        nome = breve(g)
-        fatti.append(pannelli(storia, piano, [g], f"{nome} in palestra", BLUE,
-                              cartella / f"{n + 5:02d}_palestra_{nome.lower()}.png"))
-    return [p for p in fatti if p]
+    palestra = [g for g in giornate if luogo(g) == "palestra"]
+    voci = [(f"01_panoramica_{dove}", f"Massimale stimato · {dove.capitalize()}", panoramica, (storia, dove)) for dove in ("palestra", "casa")]
+    voci.append(("02_costanza", "Costanza", costanza, (date_,)))
+    voci += [("03_casa_upper", "Upper · Casa", pannelli, (storia, piano, [g for g in casa if "Gambe" not in g], "Upper a casa", "casa")),
+             ("04_casa_gambe", "Gambe · Casa", pannelli, (storia, piano, [g for g in casa if "Gambe" in g], "Gambe a casa", "casa"))]
+    voci += [(f"{n:02d}_palestra_{breve(g).lower()}", f"{breve(g)} · Palestra", pannelli,
+              (storia, piano, [g], f"{breve(g)} in palestra", "palestra")) for n, g in enumerate(palestra, 5)]
+    fatti = []
+    for file, didascalia, funzione, dati in voci:
+        for s, coda, fine in ((ANFORA, "", ""), (ORIGINALE, "_chiaro", anfora.CHIARO)):
+            argomenti = (*dati[:-1], getattr(s, dati[-1])) if funzione is pannelli else dati
+            with plt.rc_context(s.rc):
+                percorso = funzione(*argomenti, Path(cartella) / f"{file}{coda}.png", s=s)
+            if percorso:
+                fatti.append((percorso, didascalia + fine))
+    return fatti

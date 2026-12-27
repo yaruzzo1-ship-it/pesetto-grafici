@@ -4,6 +4,8 @@ import time
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from anfora import tendine, titoli
+
 API = "https://api.notion.com/v1"
 VERSION = "2022-06-28"
 
@@ -14,6 +16,7 @@ DB_ROUTINE = "429625121aa181848030ce1779c036b3"
 PAGINA_GRAFICI = "436625121aa181339fffd3d1c8534c2c"  # "Grafici allenamento", accanto al Diario
 
 AGGIORNATI = "Aggiornati il"
+SEZIONE = "🏺 Allenamento"  # le tendine: «…, grafici dipinti» e «…, grafici chiari»
 ICONE = {"Petto": "🟦", "Schiena": "🟩", "Gambe": "🟧", "Spalle": "🟪", "Altro": "⬜"}
 
 
@@ -96,8 +99,10 @@ class Notion:
         return f["id"]
 
     def pubblica(self, pagina, immagini, gioco=None):
-        """Rifà data, immagini e livello (blocco JSON letto dall'app) della pagina dei grafici. Quello che scrivi tu lì resta."""
-        caricate = [self._carica(p) for p in immagini]  # se fallisce, restano i vecchi
+        """Rifà data, immagini e livello (blocco JSON letto dall'app) della pagina dei grafici. Quello che scrivi tu lì resta.
+
+        immagini: [(percorso, didascalia)]; due tendine come in Granino, dipinti e chiari (didascalia con « · Chiaro»)."""
+        caricate = [(self._carica(p), d) for p, d in immagini]  # se fallisce, restano i vecchi
         adesso = datetime.now(ZoneInfo("Europe/Rome")).strftime("%d/%m/%Y %H:%M")
         testo = f"{AGGIORNATI} {adesso}"
         if gioco:
@@ -105,11 +110,13 @@ class Notion:
             testo = f"Livello {gioco['livello']}, {gioco['xp']} XP · {gruppi}. {testo}"
         figli = [{"type": "callout", "callout": {"rich_text": _txt(testo),
                                                  "icon": {"type": "emoji", "emoji": "🗓️"}, "color": "blue_background"}}]
-        figli += [{"type": "image", "image": {"type": "file_upload", "file_upload": {"id": i}}} for i in caricate]
+        figli += tendine(SEZIONE, caricate)
+        nostri = [*titoli(SEZIONE), "Chiarezza nei grafici"]  # l'ultima è la tendina del primo pacchetto Anfora
         if gioco:
             figli.append({"type": "code", "code": {"language": "json",
                                                    "rich_text": _txt(json.dumps(gioco, ensure_ascii=False))}})
         vecchi = [b["id"] for b in self._figli(pagina) if b["type"] in ("callout", "image", "code")
+                  or b["type"] in ("heading_3", "toggle") and _plain(b[b["type"]].get("rich_text")) in nostri
                   or _plain((b.get("paragraph") or {}).get("rich_text")).startswith(AGGIORNATI)]
         self._req("PATCH", f"/blocks/{pagina}/children", json={"children": figli})
         for id_ in vecchi:
