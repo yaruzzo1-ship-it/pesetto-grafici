@@ -66,7 +66,7 @@ def legenda_giare(fig, h, quali, altro=()):
 
 
 def panoramica(storia, dove, percorso, s=ORIGINALE):
-    voci = {}
+    voci = []
     for (giornata, nome), sedute in storia.items():
         if luogo(giornata) != dove:
             continue
@@ -77,11 +77,13 @@ def panoramica(storia, dove, percorso, s=ORIGINALE):
             errore = 100 * ora / prima * ((s_ora / ora) ** 2 + (s_prima / prima) ** 2) ** 0.5
             # lo stesso esercizio in due giornate resta separato
             doppio = sum(n == nome for _, n in storia) > 1
+            if s.tema and dove == "palestra":  # la giornata la dice già la giara
+                doppio = False
             etichetta = f"{nome} ({breve(giornata).lower()})" if doppio else nome
-            voci[etichetta] = (100 * (ora - prima) / prima, errore, prima, ora, "kg" if pesato else "rip.", epoche.di(giornata))
+            voci.append((etichetta, (100 * (ora - prima) / prima, errore, prima, ora, "kg" if pesato else "rip.", epoche.di(giornata))))
     if not voci:
         return None
-    voci = sorted(voci.items(), key=lambda v: -v[1][0])
+    voci = sorted(voci, key=lambda v: -v[1][0])
     h = 1.7 + 0.42 * len(voci)
     fig = figura(h, f"Variazione del massimale stimato {'in palestra' if dove == 'palestra' else 'a casa'}",
                  "Media delle ultime 4 sedute rispetto alle prime 4. Barre di errore: errore sulla media, propagato.", s)
@@ -124,10 +126,8 @@ def costanza(date_, storia, percorso, s=ORIGINALE):
     settimane = [inizio + timedelta(weeks=i) for i in range((fine - inizio).days // 7 + 1)]
     a = [sum(lunedi(g) == w for g in date_["palestra"]) for w in settimane]
     b = [sum(lunedi(g) == w for g in date_["casa"]) for w in settimane]
-    segno = "colonna" if s.tema else "barra"
-    fig = figura(5.0, "Costanza", ("Una giara per allenamento." if s.tema else "Allenamenti per settimana.")
-                 + f" Il numero sotto ogni {segno} è il lunedì di quella settimana.", s)
-    ax = asse(fig.add_axes([0.045, 0.17, 0.935, 0.6]), s)
+    fig = figura(5.0, "Costanza", "", s)
+    ax = asse(fig.add_axes([0.045, 0.17, 0.935, 0.66]), s)
     x = range(len(settimane))
     alto = max(i + j for i, j in zip(a, b))
     if s.tema:
